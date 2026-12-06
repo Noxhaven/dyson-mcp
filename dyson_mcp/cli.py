@@ -5,7 +5,6 @@ import os
 
 import click
 
-from dyson_mcp.auth_store import auth_file_path, load_auth
 from dyson_mcp.controller import DysonController
 
 
@@ -57,16 +56,7 @@ def login_verify() -> None:
 def devices_cmd() -> None:
     """Print devices from the auth file (no LAN connection)."""
     try:
-        stored = load_auth()
-        rows = [
-            {
-                "name": d.name,
-                "serial": d.serial,
-                "product_type": d.product_type,
-                "device_type": d.device_type,
-            }
-            for d in stored.devices
-        ]
+        rows = DysonController().list_devices_sync()
         click.echo(json.dumps(rows, indent=2))
     except Exception as exc:
         raise click.ClickException(str(exc)) from exc
