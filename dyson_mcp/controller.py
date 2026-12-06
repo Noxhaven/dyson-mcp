@@ -22,6 +22,7 @@ from dyson_mcp.mqtt_type import is_hot_cool_mqtt_type
 from dyson_mcp.status import map_filter_life, map_status
 from dyson_mcp.temperature import celsius_to_kelvin
 from dyson_mcp.validation import (
+    MAX_HEAT_TARGET_KELVIN,
     ValidationError,
     parse_fan_speed,
     parse_heat_target_celsius,
@@ -190,7 +191,7 @@ class DysonController:
     def set_fan_speed_sync(
         self, speed: int | str, name: str | None = None
     ) -> str:
-        parsed = parse_fan_speed(speed)  # type: ignore[arg-type]
+        parsed = parse_fan_speed(speed)
 
         def _run(dev: DysonFanDevice, n: str) -> str:
             if parsed == "auto":
@@ -208,14 +209,18 @@ class DysonController:
         target_c: float | None = None,
         name: str | None = None,
     ) -> str:
+        parsed_target = (
+            parse_heat_target_celsius(target_c) if target_c is not None else None
+        )
+
         def _run(dev: DysonFanDevice, n: str) -> str:
             if not hasattr(dev, "enable_heat_mode"):
                 raise ValidationError("This device does not support heating")
             if on:
-                if target_c is not None:
-                    k = celsius_to_kelvin(parse_heat_target_celsius(target_c))
+                if parsed_target is not None:
+                    k = min(MAX_HEAT_TARGET_KELVIN, celsius_to_kelvin(parsed_target))
                     dev.set_heat_target(k)
-                    return f"{n}: heat on, target {target_c}°C"
+                    return f"{n}: heat on, target {parsed_target:g}°C"
                 dev.enable_heat_mode()
                 return f"{n}: heat mode on"
             dev.disable_heat_mode()
@@ -240,11 +245,21 @@ class DysonController:
         angle_high: int | None = None,
         name: str | None = None,
     ) -> str:
+        import inspect
+
         angle_low, angle_high = parse_oscillation_angles(angle_low, angle_high)
 
         def _run(dev: DysonFanDevice, n: str) -> str:
             if on:
-                dev.enable_oscillation(angle_low, angle_high)
+                params = inspect.signature(dev.enable_oscillation).parameters
+                if len(params) >= 2:
+                    dev.enable_oscillation(angle_low, angle_high)
+                else:
+                    if angle_low is not None or angle_high is not None:
+                        raise ValidationError(
+                            "This device does not support custom oscillation angles"
+                        )
+                    dev.enable_oscillation()
                 return f"{n}: oscillation on"
             dev.disable_oscillation()
             return f"{n}: oscillation off"
