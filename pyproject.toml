@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dyson-mcp"
+version = "0.1.0"
+description = "MCP server for Dyson Pure Hot+Cool purifier heaters (HP series) over local MQTT"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "mcp>=2.3.0",
+    "click>=8.1.0",
+    "uvicorn[standard]>=0.30.0",
+    "starlette>=0.37.0",
+    "libdyson-neon>=1.6.0",
+    "zeroconf>=0.131.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0",
+    "build>=1.0.0",
+]
+
+[project.scripts]
+dyson-mcp = "dyson_mcp.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["dyson_mcp"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
