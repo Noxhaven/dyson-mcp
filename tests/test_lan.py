@@ -1,7 +1,5 @@
 import socket
 
-import pytest
-
 from dyson_mcp.lan import resolve_hostname
 
 
