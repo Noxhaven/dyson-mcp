@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import socket
 import threading
+
 from libdyson.discovery import TYPE_DYSON_FAN, DysonDiscovery
 from libdyson.dyson_device import DysonDevice
+from zeroconf import ServiceBrowser, ServiceListener, Zeroconf
 
 DISCOVERY_TIMEOUT = 15
 
@@ -22,21 +24,19 @@ def resolve_hostname(host: str) -> str:
 
 
 def resolve_serial_local(serial: str) -> str | None:
-    for candidate in (f"{serial}.local",):
-        try:
-            return resolve_hostname(candidate)
-        except OSError:
-            continue
-    return None
+    try:
+        return resolve_hostname(f"{serial}.local")
+    except OSError:
+        return None
 
 
 def discover_host_for_serial(serial: str, timeout: float = DISCOVERY_TIMEOUT) -> str | None:
-    """mDNS browse for _dyson_mqtt._tcp; match service name 527_<serial>."""
+    """mDNS browse for _dyson_mqtt._tcp; match service name <type>_<serial>."""
     found: dict[str, str] = {}
     event = threading.Event()
 
-    class _Listener:
-        def add_service(self, zc, type_: str, name: str) -> None:
+    class _Listener(ServiceListener):
+        def add_service(self, zc: Zeroconf, type_: str, name: str) -> None:
             if type_ != TYPE_DYSON_FAN:
                 return
             info = zc.get_service_info(type_, name, timeout=3000)
@@ -52,29 +52,32 @@ def discover_host_for_serial(serial: str, timeout: float = DISCOVERY_TIMEOUT) ->
                 found["host"] = f"{serial}.local"
             event.set()
 
-        def update_service(self, zc, type_: str, name: str) -> None:
+        def update_service(self, zc: Zeroconf, type_: str, name: str) -> None:
             self.add_service(zc, type_, name)
 
-        def remove_service(self, zc, type_: str, name: str) -> None:
-            pass
-
-    from zeroconf import ServiceBrowser, Zeroconf
+        def remove_service(self, zc: Zeroconf, type_: str, name: str) -> None:
+            return
 
     zc = Zeroconf()
-    browser = ServiceBrowser(zc, [TYPE_DYSON_FAN], _Listener())
-    event.wait(timeout=timeout)
+    browser: ServiceBrowser | None = None
     try:
-        browser.cancel()
-    except Exception:
-        pass
-    zc.close()
+        browser = ServiceBrowser(zc, [TYPE_DYSON_FAN], _Listener())
+        event.wait(timeout=timeout)
+    finally:
+        if browser is not None:
+            try:
+                browser.cancel()
+            except Exception:
+                pass
+        zc.close()
+
     raw = found.get("host")
     if not raw:
-        return resolve_serial_local(serial)
+        return None
     try:
         return resolve_hostname(raw)
     except OSError:
-        return resolve_serial_local(serial)
+        return None
 
 
 def discover_via_libdyson(device: DysonDevice, timeout: float = DISCOVERY_TIMEOUT) -> str | None:
@@ -88,8 +91,10 @@ def discover_via_libdyson(device: DysonDevice, timeout: float = DISCOVERY_TIMEOU
 
     discovery.register_device(device, _cb)
     discovery.start_discovery()
-    event.wait(timeout=timeout)
-    discovery.stop_discovery()
+    try:
+        event.wait(timeout=timeout)
+    finally:
+        discovery.stop_discovery()
     if found:
         try:
             return resolve_hostname(found[0])
@@ -106,7 +111,7 @@ def resolve_connect_host(
 ) -> str | None:
     if env_host:
         try:
-            return resolve_hostname(env_host.strip())
+            return resolve_hostname(env_host)
         except OSError:
             pass
     if device is not None:
