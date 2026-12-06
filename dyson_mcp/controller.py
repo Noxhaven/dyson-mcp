@@ -10,7 +10,6 @@ from typing import Any
 from libdyson import get_device
 from libdyson.dyson_device import DysonFanDevice
 from libdyson.exceptions import (
-    DysonConnectTimeout,
     DysonInvalidCredential,
     DysonNotConnected,
 )
@@ -107,11 +106,12 @@ class DysonController:
             )
 
         with self._lock:
-            if self._connected is not None and self._connected_key == key:
-                if self._connected.is_connected:
+            if self._connected is not None:
+                if self._connected_key == key and self._connected.is_connected:
                     return self._connected
                 self._safe_disconnect(self._connected)
                 self._connected = None
+                self._connected_key = None
 
             last_exc: Exception | None = None
             host_override = self._resolve_host(entry)
@@ -134,9 +134,6 @@ class DysonController:
                     raise ConnectionError(
                         "Local MQTT rejected credentials (check auth file matches Dyson account)"
                     ) from exc
-                except DysonConnectTimeout as exc:
-                    last_exc = exc
-                    self._safe_disconnect(device)
                 except Exception as exc:
                     last_exc = exc
                     self._safe_disconnect(device)
