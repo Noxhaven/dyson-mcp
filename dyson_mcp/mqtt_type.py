@@ -8,15 +8,47 @@ from libdyson.cloud.device_info import (
 from libdyson.const import (
     DEVICE_TYPE_PURE_COOL,
     DEVICE_TYPE_PURE_HOT_COOL,
+    DEVICE_TYPE_PURE_HOT_COOL_LINK,
     DEVICE_TYPE_PURE_HUMIDIFY_COOL,
+    DEVICE_TYPE_PURIFIER_HOT_COOL_E,
+    DEVICE_TYPE_PURIFIER_HOT_COOL_K,
+    DEVICE_TYPE_PURIFIER_HOT_COOL_M,
 )
 
-_VARIANT_BASES = ("438", "527", "358")
-_MERGED_TYPES = {
-    DEVICE_TYPE_PURE_COOL,
-    DEVICE_TYPE_PURE_HOT_COOL,
-    DEVICE_TYPE_PURE_HUMIDIFY_COOL,
-}
+_MERGED_TYPES = frozenset(
+    {
+        DEVICE_TYPE_PURE_COOL,
+        DEVICE_TYPE_PURE_HOT_COOL,
+        DEVICE_TYPE_PURE_HUMIDIFY_COOL,
+    }
+)
+_VARIANT_SUFFIXES = ("E", "K", "M")
+
+HOT_COOL_MQTT_TYPES = frozenset(
+    {
+        DEVICE_TYPE_PURE_HOT_COOL_LINK,
+        DEVICE_TYPE_PURE_HOT_COOL,
+        DEVICE_TYPE_PURIFIER_HOT_COOL_E,
+        DEVICE_TYPE_PURIFIER_HOT_COOL_K,
+        DEVICE_TYPE_PURIFIER_HOT_COOL_M,
+    }
+)
+
+
+def _resolve_variant(base: str, variant: str, version: str | None) -> str | None:
+    if base not in _MERGED_TYPES:
+        return None
+    if variant:
+        combined = f"{base}{variant}"
+        if combined in CLOUD_PRODUCT_TYPE_TO_DEVICE_TYPE:
+            return combined
+    if version and len(version) >= 4 and version.startswith(base):
+        suffix = version[3].upper()
+        if suffix in _VARIANT_SUFFIXES:
+            combined = f"{base}{suffix}"
+            if combined in CLOUD_PRODUCT_TYPE_TO_DEVICE_TYPE:
+                return combined
+    return None
 
 
 def resolve_mqtt_product_type(info: DysonDeviceInfo) -> str | None:
@@ -27,48 +59,19 @@ def resolve_mqtt_product_type(info: DysonDeviceInfo) -> str | None:
     if product_type in CLOUD_PRODUCT_TYPE_TO_DEVICE_TYPE and product_type not in _MERGED_TYPES:
         return product_type
 
-    if len(product_type) == 4 and product_type[:3] in _VARIANT_BASES:
-        if product_type in CLOUD_PRODUCT_TYPE_TO_DEVICE_TYPE:
-            return product_type
-
-    if product_type in _VARIANT_BASES and variant:
-        combined = f"{product_type}{variant}"
-        if combined in CLOUD_PRODUCT_TYPE_TO_DEVICE_TYPE:
-            return combined
-
-    if product_type in _VARIANT_BASES and info.version and len(info.version) >= 4:
-        prefix = info.version[:4]
-        if prefix.startswith(product_type) and len(prefix) == 4:
-            potential = prefix[3].upper()
-            if potential in ("E", "K", "M"):
-                combined = f"{product_type}{potential}"
-                if combined in CLOUD_PRODUCT_TYPE_TO_DEVICE_TYPE:
-                    return combined
+    resolved = _resolve_variant(product_type, variant, info.version)
+    if resolved is not None:
+        return resolved
 
     mapped = map_product_type_to_device_type(
         product_type, info.serial, variant or None, info.name
     )
-    if mapped in _MERGED_TYPES and variant:
-        combined = f"{mapped}{variant}"
-        if combined in CLOUD_PRODUCT_TYPE_TO_DEVICE_TYPE:
-            return combined
-    if mapped in _MERGED_TYPES and info.version and len(info.version) >= 4:
-        prefix = info.version[:4]
-        if prefix[:3] == mapped and len(prefix) == 4:
-            potential = prefix[3].upper()
-            if potential in ("E", "K", "M"):
-                combined = f"{mapped}{potential}"
-                if combined in CLOUD_PRODUCT_TYPE_TO_DEVICE_TYPE:
-                    return combined
+    if mapped:
+        resolved = _resolve_variant(mapped, variant, info.version)
+        if resolved is not None:
+            return resolved
     return mapped
 
 
 def is_hot_cool_mqtt_type(mqtt_type: str) -> bool:
-    base = mqtt_type[:3] if len(mqtt_type) >= 4 and mqtt_type[3] in "EKM" else mqtt_type
-    return base == DEVICE_TYPE_PURE_HOT_COOL or mqtt_type in {
-        "455",
-        "527",
-        "527E",
-        "527K",
-        "527M",
-    }
+    return mqtt_type in HOT_COOL_MQTT_TYPES
