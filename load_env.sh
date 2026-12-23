@@ -3,16 +3,17 @@
 load_dotenv_preserve() {
   local dotenv="${1:-.env}"
   [[ -f "$dotenv" ]] || return 0
-  local line key val
+  local line trimmed key val
   while IFS= read -r line || [[ -n "$line" ]]; do
-    case "$line" in
+    line="${line%$'\r'}"
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    case "$trimmed" in
       ''|\#*) continue ;;
       *=*)
-        key="${line%%=*}"
-        val="${line#*=}"
+        key="${trimmed%%=*}"
+        val="${trimmed#*=}"
         key="${key%"${key##*[![:space:]]}"}"
-        key="${key#"${key%%[![:space:]]*}"}"
-        if [[ -z "$key" ]]; then
+        if [[ ! "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
           continue
         fi
         if [[ -z "$val" ]]; then
