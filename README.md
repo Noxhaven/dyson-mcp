@@ -22,7 +22,6 @@ cp .env.example .env   # edit MCP_AUTH_TOKEN and optional DYSON_HOST
 ### macOS (Homebrew + LaunchAgent)
 
 ```bash
-chmod +x mac-setup.sh login.sh call.sh run-mac.sh run.sh
 ./mac-setup.sh
 # launchctl load -w ~/Library/LaunchAgents/com.noxhaven.dyson-mcp.plist
 ```
